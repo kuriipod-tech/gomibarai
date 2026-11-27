@@ -12,7 +12,7 @@
 :root{color-scheme:dark;--bg:#2a170c;--ink:#fff6e6;--pink:#ff2e88;--gold:#ffd23a;--fire:#ff5a1f;--ice:#4fd8ff;--thu:#ffe600}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;user-select:none}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "M PLUS Rounded 1c",sans-serif;overflow:hidden;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "M PLUS Rounded 1c",sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none}
 #app{position:relative;overflow:hidden;max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;padding:12px 14px 16px;gap:10px;
  background:radial-gradient(120% 70% at 50% 0%,#6a3d1f 0%,transparent 60%),linear-gradient(#3b2416,#24140a)}
 #app.shake{animation:shk .25s}
@@ -238,4 +238,5 @@ if(window.parent!==window){for(const id of['bk1','bk2']){const b=$(id);b.classLi
 st={w:{}};renderSubs();
 }
 </script>
+<script>document.addEventListener('touchmove',function(e){if(e.target.closest&&e.target.closest('.panel,.rk,.fuda'))return;e.preventDefault();},{passive:false});document.addEventListener('gesturestart',function(e){e.preventDefault();});</script>
 </body></html>

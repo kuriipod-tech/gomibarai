@@ -14,7 +14,7 @@
    LAYOUT: 全画面ゲーム、上にHUD、開始と結果は御札風カード */
 :root{--night:#0d1222;--ink:#f3ead8;--shu:#e5432a;--chikuwa:#e0a75e}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:16px/1.5 "Dela Gothic One",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:16px/1.5 "Dela Gothic One",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
 #hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none;text-shadow:0 2px 0 #000}
 .hp{flex:1 1 140px;max-width:260px;height:14px;border:2px solid var(--ink);background:#000a}
@@ -784,5 +784,6 @@ $('toTitle').addEventListener('click', () => { $('end').hidden = true; $('start'
 $('cast').addEventListener('click', cast); $('cast').addEventListener('pointerdown', (e) => e.stopPropagation());
 }
 </script>
+<script>document.addEventListener('touchmove',function(e){if(e.target.closest&&e.target.closest('.panel,.rk,.fuda'))return;e.preventDefault();},{passive:false});document.addEventListener('gesturestart',function(e){e.preventDefault();});</script>
 </body>
 </html>

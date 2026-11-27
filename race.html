@@ -17,7 +17,7 @@ LAYOUT: 全画面キャンバス、上にTIME/SCORE/順位、下に操作
 :root{--accent:#ffd23f;--green:#2fb36b;--ink:#1d232b}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:16px/1.5 'M PLUS Rounded 1c',system-ui,sans-serif;color:#fff}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;font:16px/1.5 'M PLUS Rounded 1c',system-ui,sans-serif;color:#fff}
 canvas{position:fixed;inset:0;image-rendering:pixelated}
 .hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;pointer-events:none;text-shadow:2px 2px 0 var(--ink)}
 .lab{font:800 11px 'M PLUS Rounded 1c',sans-serif;letter-spacing:.08em;color:var(--accent)}
@@ -606,5 +606,6 @@ addEventListener('resize',resize);
 document.addEventListener('visibilitychange',()=>{if(ac){if(document.hidden)ac.suspend();else ac.resume()}lastT=performance.now()});
 bakeAll();resize();reset();bestLine();requestAnimationFrame(loop);
 </script>
+<script>document.addEventListener('touchmove',function(e){if(e.target.closest&&e.target.closest('.panel,.rk,.fuda'))return;e.preventDefault();},{passive:false});document.addEventListener('gesturestart',function(e){e.preventDefault();});</script>
 </body>
 </html>
