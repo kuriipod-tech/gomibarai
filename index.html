@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>爆走パッカー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Yuji+Syuku&family=Zen+Kaku+Gothic+New:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 夜の街で祓い屋が仕事する、ちょっと不気味でおもろい試作
+   IDEA: 清掃局の夜勤日報と御札
+   PICTURE: ピクセル化した夜の街に群がるゴミ袋の邪霊
+   COLOUR and TYPE: 夜の藍、御札の朱、ちくわの焼き色 / 札(縦書き)=Yuji Boku、横書き=Dela Gothic One
+   LAYOUT: 全画面ゲーム、上にHUD、開始と結果は御札風カード */
+:root{--night:#0d1222;--ink:#f3ead8;--shu:#e5432a;--chikuwa:#e0a75e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:16px/1.5 "Dela Gothic One",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
+#hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none;text-shadow:0 2px 0 #000}
+.hp{flex:1 1 140px;max-width:260px;height:14px;border:2px solid var(--ink);background:#000a}
+.hp i{display:block;height:100%;width:100%;background:var(--shu);transition:width .15s}
+.stat{font-family:"Zen Kaku Gothic New",sans-serif;font-weight:700;font-size:18px;white-space:nowrap}
+.stat b{color:var(--chikuwa)}
+#time{margin-left:auto}
+#joy{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid #f3ead855;border-radius:50%;display:none;pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#f3ead866}
+#flash{position:fixed;inset:0;background:var(--shu);opacity:0;pointer-events:none;transition:opacity .25s}
+.card{position:fixed;inset:0;display:grid;place-items:center;background:#0d1222cc;padding:16px}
+.card[hidden]{display:none}
+.fuda{width:min(340px,100%);background:#efe3c4;color:#2a1a10;padding:26px 22px 22px;border:3px solid #2a1a10;box-shadow:6px 6px 0 #000;text-align:center;position:relative}
+.fuda::before{content:"";position:absolute;inset:6px;border:2px solid var(--shu);pointer-events:none}
+body:has(#start:not([hidden])) #hud,body:has(#start:not([hidden])) #xp{visibility:hidden}
+.fuda.title{background:#1b2340;color:var(--ink);border-color:#efe3c4;box-shadow:6px 6px 0 #000}
+.fuda.title::before{border-color:#e5432a}
+.fuda.title h1{font-size:clamp(40px,12vw,54px);color:#ffd84a;text-shadow:3px 3px 0 #e5432a,6px 6px 0 #000;margin-bottom:2px}
+.fuda.title .tag{font-size:16px;margin:0 0 14px;color:#efe3c4}
+.flow{width:100%;height:auto;display:block;margin:0 auto 6px}
+.fuda.title #go{font-size:26px;padding:8px 48px}
+.fuda h1{margin:0 0 6px;font-size:40px;line-height:1.05;color:var(--shu);font-weight:400}
+.fuda p{margin:8px 0;font-size:15px}
+.fuda .small{font-size:14px;opacity:.8}
+button{font:inherit;font-size:20px;margin-top:12px;min-height:48px;padding:6px 28px;background:var(--shu);color:#fff;border:3px solid #2a1a10;box-shadow:3px 3px 0 #2a1a10;cursor:pointer}
+button.sub{display:block;margin:10px auto 0;font-size:16px;min-height:44px;background:#fff8e6;color:#2a1a10}
+#day{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;background:#000}
+.tally{margin:10px 0;text-align:left;font-size:16px}.tally div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:2px dotted #2a1a1055}.tally b{color:var(--shu);font-weight:400;white-space:nowrap}
+button:focus-visible{outline:3px solid #2a1a10;outline-offset:3px}
+.gauge{flex:0 0 100%;display:flex;align-items:center;gap:8px;font-size:15px}
+.gauge span{flex:0 0 auto;color:#bfe9ff}
+.gauge .bar{flex:0 1 200px;height:8px;border:2px solid #bfe9ff;background:#000a}
+.gauge .bar i{display:block;height:100%;width:0;background:#bfe9ff}
+.gauge.full span{color:#fff}.gauge.full .bar i{background:#fff;box-shadow:0 0 8px #bfe9ff}
+.opts{display:grid;gap:10px;margin-top:12px;text-align:left}
+.opt{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:center;margin:0;width:100%;font-size:17px;padding:10px 12px;background:#fff8e6;color:#2a1a10;box-shadow:3px 3px 0 #2a1a10}
+.opt b{display:block;font-weight:400;font-size:19px;color:var(--shu)}
+.opt small{display:block;font-size:14px;opacity:.85;letter-spacing:.02em}
+.opt>div{text-align:left}.opt b{font-size:17px!important;line-height:1.25}
+#lvup h1{font-size:30px}#lvup .fuda{max-height:calc(100dvh - 24px);overflow-y:auto;padding:18px 16px 14px}#lvup p{margin:4px 0}
+.opt svg{width:84px;height:56px;display:block;border:2px solid #2a1a10}
+.opt .st{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:14px;margin:4px 0}
+.opt .st .up{color:var(--shu)}
+.opt em{font-style:normal;font-size:13px;padding:0 4px;background:#2a1a10}
+#btag{position:fixed;left:0;top:0;transform:translate(-50%,-100%);padding:2px 10px;background:#ff3df0;color:#fff;font-size:18px;border:2px solid #fff;box-shadow:2px 2px 0 #000;pointer-events:none;white-space:nowrap}
+#btag.tired{background:#ffd84a;color:#2a1a10}
+#barrow{position:fixed;left:0;top:0;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none}
+#barrow i{position:absolute;inset:0;background:#ff3df0;clip-path:polygon(100% 50%,30% 8%,30% 92%);filter:drop-shadow(2px 2px 0 #000)}
+#barrow span{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;color:#fff;text-shadow:0 1px 0 #000}
+#tip{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 150px);transform:translateX(-50%);width:min(88vw,420px);padding:8px 12px;background:#0d1222e6;border:2px solid #ffd84a;color:#fff;font-size:16px;text-align:center;pointer-events:none}
+#boss{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(56vw,320px);text-align:center;font-size:15px;text-shadow:0 2px 0 #000;pointer-events:none}
+#boss .bb{height:12px;border:2px solid var(--ink);background:#000a}#boss .bb i{display:block;height:100%;background:#ff3df0}
+#xp{position:fixed;left:0;top:0;height:4px;width:0;background:var(--chikuwa);z-index:2}
+#combo{flex:0 0 100%;font-size:20px;min-height:28px;opacity:0;transition:opacity .2s}
+#combo.on{opacity:1}
+/* 清域展開の札:溜まるまでは下から墨が満ちる灰色の札、満タンで光って脈打ち「押せ」の判子が出る */
+#cast{--g:0%;font-family:"Yuji Syuku",serif !important;position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:88px;height:120px;margin:0;padding:6px;font-size:20px;line-height:1.15;writing-mode:vertical-rl;color:#8a8070;border:3px solid #2a1a10;box-shadow:4px 4px 0 #000;
+  background:linear-gradient(to top,#d8cbb0 var(--g),#6b6458 var(--g));filter:saturate(.3);opacity:.7;pointer-events:none;display:none}
+#cast.show{display:block}
+#cast.on{color:var(--shu);background:#fff3d2;filter:none;opacity:1;pointer-events:auto;animation:glow .7s ease-in-out infinite alternate}
+#cast.on::before{content:"押せ";font-family:"Dela Gothic One",sans-serif;writing-mode:horizontal-tb;position:absolute;left:-30px;top:-22px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--shu);color:#fff;font-size:18px;border:3px solid #fff;box-shadow:2px 2px 0 #000;transform:rotate(-14deg);animation:stamp .35s steps(3) both}
+#cast.on::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#ffffffcc 50%,transparent 65%) -120px 0/240px 100% no-repeat;animation:shine 1.4s linear infinite}
+#cast.on:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #000}
+@keyframes glow{from{box-shadow:4px 4px 0 #000,0 0 0 3px #fff,0 0 12px 4px #ffe9a8;transform:scale(1)}to{box-shadow:4px 4px 0 #000,0 0 0 5px #fff,0 0 28px 12px #ffd76a;transform:scale(1.08)}}
+@keyframes stamp{from{transform:rotate(-14deg) scale(2.2);opacity:0}to{transform:rotate(-14deg) scale(1);opacity:1}}
+@keyframes shine{to{background-position:120px 0}}
+#night h1{font-family:"Yuji Syuku",serif}
+#cutin{font-family:"Yuji Syuku",serif;position:fixed;left:0;right:0;top:38%;padding:14px 0;background:#efe3c4;color:var(--shu);text-align:center;font-size:clamp(40px,12vw,72px);line-height:1;border-block:4px solid #2a1a10;transform:translateX(-110%);pointer-events:none}
+#cutin.go{animation:cut .9s steps(9) forwards}
+@keyframes cut{0%{transform:translateX(-110%)}20%,75%{transform:translateX(0)}100%{transform:translateX(110%)}}
+@media (prefers-reduced-motion:reduce){#cast.on,#cast.on::before,#cast.on::after{animation:none}#cast.on{box-shadow:4px 4px 0 #000,0 0 0 4px #fff,0 0 20px 8px #ffd76a}#cutin.go{animation:none;transform:none;opacity:0}}
+@media (prefers-reduced-motion:reduce){.hp i,#flash{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="hp"><i id="hpbar"></i></div>
+  <div class="stat">Lv <span id="lv">1</span></div>
+  <div class="stat">祓 <span id="kills">0</span></div>
+  <div class="stat">ちくわ <b id="chik">0</b></div>
+  <div class="stat" id="time">夜明けまで 60</div>
+  <div class="gauge" id="gauge"><span>清</span><div class="bar"><i id="gbar"></i></div></div>
+  <div id="combo"></div>
+</div>
+<button id="cast" aria-label="清域展開">清域展開</button>
+<div id="cutin">清域展開</div>
+<div id="joy"><i></i></div>
+<div id="flash"></div>
+<div class="card" id="start"><div class="fuda title">
+  <h1>爆走パッカー</h1>
+  <p class="tag">昼に集めて、夜に祓う</p>
+  <svg class="flow" viewBox="0 0 300 118" role="img" aria-label="昼はパッカー車で回収、ボーナスでちくわを受け止め、夜は邪霊を掃除機で祓う">
+    <g><rect x="2" y="2" width="88" height="84" fill="#8fd3f4" stroke="#2a1a10" stroke-width="3"/>
+      <rect x="2" y="64" width="88" height="22" fill="#9a9a9a"/><rect x="10" y="73" width="14" height="3" fill="#fff"/><rect x="40" y="73" width="14" height="3" fill="#fff"/><rect x="70" y="73" width="14" height="3" fill="#fff"/>
+      <rect x="14" y="40" width="40" height="26" fill="#eef2f0" stroke="#2a1a10" stroke-width="2"/><rect x="54" y="46" width="18" height="20" fill="#2e9e5b" stroke="#2a1a10" stroke-width="2"/><rect x="58" y="49" width="10" height="7" fill="#bfe9ff"/>
+      <circle cx="24" cy="68" r="6" fill="#1a1a1a"/><circle cx="62" cy="68" r="6" fill="#1a1a1a"/><rect x="14" y="50" width="40" height="5" fill="#2e9e5b"/>
+      <path d="M74 30 l8 -4 M76 38 l9 0 M74 46 l8 4" stroke="#fff" stroke-width="3"/></g>
+    <path d="M94 44 l10 0 m-5 -5 l5 5 l-5 5" stroke="#efe3c4" stroke-width="3" fill="none"/>
+    <g><rect x="106" y="2" width="88" height="84" fill="#ffd84a" stroke="#2a1a10" stroke-width="3"/>
+      <g transform="rotate(-25 130 22)"><rect x="118" y="17" width="24" height="10" rx="5" fill="#e8b46a" stroke="#2a1a10" stroke-width="2"/><rect x="127" y="17" width="6" height="10" fill="#9a5a28"/></g>
+      <g transform="rotate(20 166 34)"><rect x="154" y="29" width="24" height="10" rx="5" fill="#e8b46a" stroke="#2a1a10" stroke-width="2"/><rect x="163" y="29" width="6" height="10" fill="#9a5a28"/></g>
+      <path d="M126 58 h44 l-6 22 h-32 z" fill="#c98a3c" stroke="#2a1a10" stroke-width="2"/><path d="M130 64 h36 M132 71 h32" stroke="#8a5a28" stroke-width="2"/></g>
+    <path d="M198 44 l10 0 m-5 -5 l5 5 l-5 5" stroke="#efe3c4" stroke-width="3" fill="none"/>
+    <g><rect x="210" y="2" width="88" height="84" fill="#141b33" stroke="#2a1a10" stroke-width="3"/>
+      <path d="M238 56 L278 26 Q290 46 280 62 Z" fill="#bfe9ff" opacity=".55"/>
+      <rect x="224" y="46" width="14" height="20" fill="#1f2b52" stroke="#bfe9ff" stroke-width="1.5"/><rect x="222" y="42" width="18" height="6" fill="#1f2b52"/>
+      <rect x="262" y="30" width="16" height="14" fill="#6f6590"/><rect x="265" y="34" width="3" height="3" fill="#ff5ad1"/><rect x="272" y="34" width="3" height="3" fill="#ff5ad1"/><rect x="268" y="25" width="4" height="5" fill="#e5432a"/>
+      <rect x="276" y="50" width="12" height="16" fill="#9fb0c8"/><rect x="276" y="56" width="12" height="4" fill="#2f6fe0"/><rect x="278" y="52" width="3" height="3" fill="#5fd8ff"/><rect x="284" y="52" width="3" height="3" fill="#5fd8ff"/></g>
+    <g font-size="15" text-anchor="middle" fill="#efe3c4"><text x="46" y="108">回収</text><text x="150" y="108">ちくわ</text><text x="254" y="108">祓う</text></g>
+  </svg>
+  <button id="go">出勤</button>
+  <button id="goNight" class="sub">夜だけ遊ぶ</button>
+  <button id="goRace" class="sub">爆走レース(アウトラン風)</button>
+  <button id="goMogura" class="sub">ドパガキもぐら叩き</button>
+</div></div>
+<div class="card" id="night" hidden><div class="fuda">
+  <h1>夜の部</h1>
+  <div class="tally" id="tally"></div>
+  <button id="goN">出動</button>
+</div></div>
+<iframe id="day" title="昼の部 爆走パッカー" hidden></iframe>
+<div id="xp"></div>
+<div id="boss" hidden><span>不法投棄の主</span><div class="bb"><i id="bbar"></i></div></div>
+<div id="btag" hidden>主</div>
+<div id="barrow" hidden><i></i><span>主</span></div>
+<div id="tip" hidden></div>
+<div class="card" id="lvup" hidden><div class="fuda">
+  <h1>昇進</h1>
+  <p>ちくわが溜まった。道具を1つ選ぶ</p>
+  <div class="opts" id="opts"></div>
+  <p class="small" id="owned"></p>
+</div></div>
+<div class="card" id="end" hidden><div class="fuda">
+  <h1 id="endT">夜明けや</h1>
+  <p id="endP"></p>
+  <button id="again">もう一回</button>
+  <button id="toTitle" class="sub">タイトルへ</button>
+</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPixelatedPass } from 'three/addons/postprocessing/RenderPixelatedPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+{
+const $ = (id) => document.getElementById(id);
+let PIX = 3, VIEW_H = 20; const N = 200, DAWN = 60, DT = 1 / 60;
+
+// ---- 描画の土台
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+renderer.setPixelRatio(1);
+const scene = new THREE.Scene();
+const NIGHT = new THREE.Color('#0d1222'), MORNING = new THREE.Color('#f2c79a');
+scene.background = NIGHT.clone();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+const CAM_OFF = new THREE.Vector3(18, 22, 18);
+camera.position.copy(CAM_OFF); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+const camR = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+const camU = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+const camF = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+const composer = new EffectComposer(renderer);
+const pixPass = new RenderPixelatedPass(PIX, scene, camera, { normalEdgeStrength: 0.35, depthEdgeStrength: 0.5 });
+composer.addPass(pixPass); composer.addPass(new OutputPass());
+function resize() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  VIEW_H = Math.max(20, 18 / a); PIX = Math.min(w, h) < 700 ? 2 : 3; pixPass.setPixelSize(PIX);
+  camera.left = -VIEW_H * a / 2; camera.right = VIEW_H * a / 2; camera.top = VIEW_H / 2; camera.bottom = -VIEW_H / 2;
+  camera.updateProjectionMatrix(); renderer.setSize(w, h); composer.setSize(w, h);
+}
+addEventListener('resize', resize); resize();
+
+const hemi = new THREE.HemisphereLight('#8a9bf0', '#2a2040', 2.2); scene.add(hemi);
+const moon = new THREE.DirectionalLight('#b8c4ff', 1.8); moon.position.set(-10, 20, 6); scene.add(moon);
+const lamp = new THREE.PointLight('#ffb35c', 60, 10, 1.4); scene.add(lamp);
+
+// ボクセル風の箱を色付きで組んで1つのジオメトリにする
+function box(w, h, d, x, y, z, col) {
+  const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z);
+  const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+const merge = (list) => mergeGeometries(list);
+const vMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+// ---- 街(仮):アスファルト、白線、取り残されたゴミ、電柱
+const tex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  for (let y = 0; y < 64; y += 4) for (let x = 0; x < 64; x += 4) { const v = 52 + Math.random() * 8 | 0; g.fillStyle = `rgb(${v},${v + 2},${v + 12})`; g.fillRect(x, y, 4, 4); }
+  const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(30, 30); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshLambertMaterial({ map: tex }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const deco = [];
+for (let i = -60; i <= 60; i += 4) { deco.push(box(1.6, 0.02, 0.25, i, 0.01, -6, '#d9d4c6'), box(1.6, 0.02, 0.25, i, 0.01, 6, '#d9d4c6')); }
+const rng = (a, b) => a + Math.random() * (b - a);
+for (let i = 0; i < 70; i++) {
+  const x = rng(-60, 60), z = rng(-60, 60); if (Math.hypot(x, z) < 5) continue;
+  const k = Math.random();
+  if (k < 0.5) deco.push(box(0.7, 0.55, 0.7, x, 0.28, z, '#2b3550'), box(0.5, 0.45, 0.5, x + 0.5, 0.23, z + 0.2, '#3a2f4a'));
+  else if (k < 0.8) deco.push(box(2.2, 0.08, 1.4, x, 0.04, z, '#3c6b4a'), box(0.6, 0.5, 0.6, x - 0.4, 0.3, z, '#2b3550'), box(0.5, 0.4, 0.5, x + 0.5, 0.25, z + 0.2, '#57466b'));
+  else deco.push(box(0.3, 5, 0.3, x, 2.5, z, '#4a4f5c'), box(1.2, 0.15, 0.15, x, 4.6, z, '#4a4f5c'));
+}
+scene.add(new THREE.Mesh(merge(deco), vMat));
+for (const [x, z] of [[8, -10], [-12, 6], [14, 14]]) { const l = new THREE.PointLight('#c9d4ff', 25, 10, 1.5); l.position.set(x, 4, z); scene.add(l); }
+
+// ---- 収集員:紺の作業着とキャップ、背中に掃除機の本体、手に吸い込み口
+const NAVY = '#1f2b52', NAVY_D = '#172140';
+const player = new THREE.Group(); scene.add(player);
+player.add(new THREE.Mesh(merge([
+  box(0.22, 0.5, 0.22, -0.14, 0.25, 0, NAVY), box(0.22, 0.5, 0.22, 0.14, 0.25, 0, NAVY), box(0.24, 0.1, 0.28, -0.14, 0.05, 0.03, '#2a2a2a'), box(0.24, 0.1, 0.28, 0.14, 0.05, 0.03, '#2a2a2a'),
+  box(0.6, 0.6, 0.38, 0, 0.8, 0, NAVY), box(0.62, 0.06, 0.4, 0, 0.52, 0, NAVY_D), box(0.12, 0.1, 0.02, -0.16, 0.95, 0.2, '#e8e4da'),
+  box(0.16, 0.5, 0.16, -0.39, 0.82, 0, NAVY), box(0.16, 0.5, 0.16, 0.39, 0.82, 0, NAVY),
+  box(0.4, 0.38, 0.38, 0, 1.3, 0, '#f0c49b'), box(0.46, 0.16, 0.46, 0, 1.53, 0, NAVY), box(0.34, 0.05, 0.22, 0, 1.47, 0.32, NAVY_D), box(0.12, 0.08, 0.02, 0, 1.55, 0.235, '#e8e4da'),
+  box(0.44, 0.56, 0.3, 0, 0.86, -0.36, '#d6dbe3'), box(0.46, 0.12, 0.32, 0, 1.16, -0.36, '#e5432a'), box(0.46, 0.08, 0.32, 0, 0.56, -0.36, '#3a3f4a'),
+  box(0.2, 0.26, 0.02, 0, 0.86, -0.52, '#8fd6ff'), box(0.06, 0.5, 0.04, -0.18, 0.86, -0.19, '#2a2a2a'), box(0.06, 0.5, 0.04, 0.18, 0.86, -0.19, '#2a2a2a'),
+  box(0.12, 0.12, 0.12, 0.24, 0.66, -0.3, '#3a3f4a'),
+  // 蛇腹ホース:背中の本体から手元の筒まで(2次ベジェ上に節を並べる)
+  ...Array.from({ length: 8 }, (_, k) => { const t = (k + 0.5) / 8, u = 1 - t;
+    return box(0.11, 0.11, 0.11, u * u * 0.26 + 2 * u * t * 0.62 + t * t * 0.39, u * u * 0.64 + 2 * u * t * 0.3 + t * t * 0.62, u * u * -0.3 + 2 * u * t * -0.18 + t * t * 0.04, k % 2 ? '#4f5562' : '#363b46'); }),
+]), vMat));
+const vac = new THREE.Group(); vac.position.set(0.39, 0.7, 0.05); player.add(vac);
+const vacMesh = new THREE.Mesh(merge([box(0.11, 0.11, 0.24, 0, 0, 0.08, '#e5432a'), box(0.07, 0.07, 0.8, 0, 0, 0.56, '#c9ced8'), box(0.1, 0.1, 0.06, 0, 0, 0.5, '#3a3f4a'),
+  box(0.12, 0.09, 0.12, 0, -0.01, 0.98, '#3a3f4a'), box(0.58, 0.12, 0.26, 0, -0.04, 1.1, '#4a4f5c'), box(0.6, 0.04, 0.28, 0, -0.1, 1.1, '#e5432a'), box(0.52, 0.03, 0.04, 0, -0.12, 1.23, '#1a1a1a')]), vMat);
+const vacMouth = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.05), new THREE.MeshBasicMaterial({ color: '#bff4ff' })); vacMouth.position.set(0, -0.11, 1.25);
+vac.add(vacMesh, vacMouth);
+// 吸引範囲:内向きに流れる渦の縞を描く扇(半径1で作って範囲に合わせて拡大)
+const arc = new THREE.Mesh(new THREE.RingGeometry(0.3, 1, 28, 6, -0.78, 1.56), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uA: { value: 0 } },
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec2 vP; uniform float uT, uA;
+    void main(){ float r = length(vP), a = atan(vP.y, vP.x);
+      float st = smoothstep(0.35, 0.65, fract(r * 4.5 + a * 1.6 + uT * 7.0));
+      float m = (1.0 - smoothstep(0.82, 1.0, r)) * (1.0 - smoothstep(0.5, 0.78, abs(a))) * smoothstep(0.3, 0.45, r);
+      gl_FragColor = vec4(mix(vec3(0.62, 0.88, 1.0), vec3(1.0), st), uA * m * (0.15 + 0.55 * st)); }`,
+}));
+arc.rotation.x = -Math.PI / 2; arc.position.y = 0.35; scene.add(arc);
+
+// ---- 清域の結界:中の地面を朝の色に塗り替える円と、光る縁
+const zoneDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: '#f6d9a8', transparent: true, opacity: 0, depthWrite: false }));
+const zoneEdge = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+zoneDisc.rotation.x = zoneEdge.rotation.x = -Math.PI / 2; zoneDisc.position.y = 0.03; zoneEdge.position.y = 0.05; scene.add(zoneDisc, zoneEdge);
+const zoneLight = new THREE.PointLight('#ffe2b0', 0, 14, 1.2); scene.add(zoneLight);
+
+// ---- 道具の見た目:分別ゴミシール(呪符)、爆ぜる輪、放水、式神パッカー車
+const bagM = new THREE.InstancedMesh(merge([box(0.36, 0.03, 0.52, 0, 0, 0, '#f6e27a'), box(0.36, 0.04, 0.06, 0, 0.005, 0.23, '#e5432a'), box(0.36, 0.04, 0.06, 0, 0.005, -0.23, '#e5432a'),
+  box(0.08, 0.04, 0.3, 0, 0.01, 0, '#e5432a'), box(0.2, 0.04, 0.05, 0, 0.012, 0.06, '#e5432a')]), new THREE.MeshBasicMaterial({ vertexColors: true }), 16); scene.add(bagM);
+const boomMs = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 24), new THREE.MeshBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.2; scene.add(m); return m; });
+const beamMs = Array.from({ length: 4 }, () => { const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#8fe3ff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.45; scene.add(m); return m; });
+const truckM = new THREE.Mesh(merge([box(1.5, 1.2, 1.6, 0, 0.85, -0.4, '#eef2f0'), box(1.52, 0.18, 1.62, 0, 0.7, -0.4, '#2e9e5b'), box(1.4, 0.95, 0.9, 0, 0.72, 0.85, '#2e9e5b'),
+  box(1.3, 0.35, 0.05, 0, 0.95, 1.31, '#bfe9ff'), box(1.5, 1.0, 0.4, 0, 0.8, -1.35, '#7d8a92'), ...[-0.6, 0.6].flatMap((x) => [box(0.25, 0.4, 0.4, x, 0.2, 0.8, '#1a1a1a'), box(0.25, 0.4, 0.4, x, 0.2, -0.8, '#1a1a1a')])]), vMat);
+truckM.visible = false; scene.add(truckM);
+
+// ---- 不法投棄の主:粗大ゴミの山(冷蔵庫、ソファ、タイヤ、ゴミ袋)に目と口
+const bossG = new THREE.Group(); scene.add(bossG); bossG.visible = false;
+const bossMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0 });
+bossG.add(new THREE.Mesh(merge([
+  box(3.0, 0.9, 2.6, 0, 0.45, 0, '#4a4256'), box(2.4, 0.9, 2.0, 0, 1.3, 0.05, '#564c66'), box(1.5, 0.7, 1.3, 0, 2.05, 0.1, '#5f557a'),
+  box(0.9, 1.7, 0.8, -1.05, 1.45, -0.55, '#e8e6df'), box(0.92, 0.04, 0.82, -1.05, 1.75, -0.55, '#9aa3ad'), box(0.06, 0.5, 0.06, -0.62, 1.95, -0.14, '#9aa3ad'),
+  box(1.6, 0.55, 0.8, 0.9, 1.05, -0.6, '#8a5a3a'), box(1.6, 0.6, 0.25, 0.9, 1.5, -0.95, '#7a4e32'), box(0.25, 0.4, 0.8, 1.6, 1.25, -0.6, '#7a4e32'),
+  box(0.72, 0.72, 0.26, 1.35, 0.5, 1.2, '#1e1e1e'), box(0.3, 0.3, 0.28, 1.35, 0.5, 1.2, '#555'), box(0.72, 0.72, 0.26, -1.3, 0.45, 1.25, '#1e1e1e'),
+  box(0.7, 0.55, 0.6, -0.6, 2.5, 0.2, '#6f6590'), box(0.2, 0.2, 0.2, -0.6, 2.85, 0.2, '#e5432a'), box(0.6, 0.5, 0.55, 0.5, 2.45, -0.1, '#6f6590'), box(0.18, 0.18, 0.18, 0.5, 2.78, -0.1, '#e5432a'),
+  box(0.3, 0.45, 0.3, 1.2, 2.0, 0.6, '#9fb0c8'), box(0.32, 0.1, 0.32, 1.2, 2.0, 0.6, '#2f6fe0'), box(0.25, 0.5, 0.25, -1.4, 1.1, 0.95, '#8fd6bf'), box(0.14, 0.08, 0.14, -1.4, 1.4, 0.95, '#f2c230'),
+]), bossMat));
+bossG.add(new THREE.Mesh(merge([box(0.42, 0.42, 0.06, -0.45, 1.85, 1.07, '#ff3df0'), box(0.42, 0.42, 0.06, 0.45, 1.85, 1.07, '#ff3df0'), box(1.1, 0.2, 0.06, 0, 1.35, 1.07, '#1a0d24'),
+  ...[-0.4, -0.13, 0.13, 0.4].map((x) => box(0.12, 0.1, 0.07, x, 1.42, 1.08, '#e8e4da'))]), new THREE.MeshBasicMaterial({ vertexColors: true })));
+const warnM = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: '#ff3b2f', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+const warnFill = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: '#ff3b2f', transparent: true, opacity: 0, depthWrite: false }));
+warnM.rotation.x = warnFill.rotation.x = -Math.PI / 2; warnM.position.y = 0.06; warnFill.position.y = 0.04; scene.add(warnM, warnFill);
+
+// ---- 邪霊:3系統。色は爆走パッカーの分別色(燃える赤・燃えない青・資源黄)
+const eyeG = (y, z, w, col) => merge([box(0.13, 0.13, 0.04, -w, y, z, col), box(0.13, 0.13, 0.04, w, y, z, col), box(w * 2, 0.06, 0.04, 0, y - 0.18, z, '#1a0d24')]);
+const TYPES = [
+  { name: '燃える', css: '#ff6a3d', hp: 1, sp: [2.1, 2.8], kb: 1, r: 0.75, w: 0.5, split: false,
+    body: merge([box(0.8, 0.62, 0.72, 0, 0.31, 0, '#5f557a'), box(0.6, 0.2, 0.55, 0, 0.68, 0, '#6f6590'), box(0.22, 0.2, 0.22, 0, 0.86, 0, '#e5432a'),
+      box(0.08, 0.22, 0.08, -0.12, 1.02, 0, '#e5432a'), box(0.08, 0.18, 0.08, 0.12, 1.0, 0, '#e5432a')]), eye: eyeG(0.42, 0.37, 0.17, '#ff6a3d') },
+  { name: '燃えない', css: '#5fb4ff', hp: 3, sp: [1.2, 1.5], kb: 0.4, r: 0.85, w: 0.6, split: false,
+    body: merge([box(0.62, 0.9, 0.62, 0, 0.45, 0, '#9fb0c8'), box(0.66, 0.22, 0.66, 0, 0.42, 0, '#2f6fe0'), box(0.5, 0.06, 0.5, 0, 0.93, 0, '#d8e0ec'),
+      box(0.16, 0.04, 0.08, 0.08, 0.97, 0, '#d8e0ec'), box(0.08, 0.2, 0.08, -0.2, 1.05, 0, '#2f6fe0'), box(0.08, 0.2, 0.08, 0.2, 1.05, 0, '#2f6fe0')]), eye: eyeG(0.7, 0.32, 0.14, '#5fd8ff') },
+  { name: '資源', css: '#ffd84a', hp: 2, sp: [1.8, 2.2], kb: 1, r: 0.75, w: 0.45, split: true,
+    body: merge([box(0.5, 0.8, 0.5, 0, 0.4, 0, '#8fd6bf'), box(0.34, 0.16, 0.34, 0, 0.88, 0, '#8fd6bf'), box(0.2, 0.12, 0.2, 0, 1.0, 0, '#a9e4d2'),
+      box(0.24, 0.1, 0.24, 0, 1.1, 0, '#f2c230'), box(0.54, 0.2, 0.54, 0, 0.3, 0, '#f2c230')]), eye: eyeG(0.66, 0.27, 0.12, '#ffd84a') },
+];
+const eyeMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+const WHITE = new THREE.Color(1, 1, 1), HOT = new THREE.Color(5, 5, 5), PALE = new THREE.Color(1.8, 1.8, 2.1), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+for (const T of TYPES) {
+  T.bm = new THREE.InstancedMesh(T.body, vMat, N); T.em = new THREE.InstancedMesh(T.eye, eyeMat, N);
+  for (let i = 0; i < N; i++) T.bm.setColorAt(i, WHITE);
+  scene.add(T.bm, T.em);
+}
+
+// ---- ちくわと祓いの粒
+const CH = 240, PT = 320;
+const chikGeo = merge([box(0.5, 0.2, 0.2, 0, 0.15, 0, '#e8b46a'), box(0.2, 0.22, 0.22, 0, 0.15, 0, '#9a5a28'), box(0.06, 0.12, 0.12, -0.25, 0.15, 0, '#3a2414'), box(0.06, 0.12, 0.12, 0.25, 0.15, 0, '#3a2414')]);
+const chikM = new THREE.InstancedMesh(chikGeo, vMat, CH); scene.add(chikM);
+const partM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), new THREE.MeshBasicMaterial({ color: '#fff7e0' }), PT); scene.add(partM);
+const ch = Array.from({ length: CH }, () => ({ on: false, x: 0, z: 0, t: 0 }));
+const pt = Array.from({ length: PT }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+let chHead = 0, ptHead = 0;
+
+// ---- 状態(処理側)。描画側はここを読むだけ
+const E = { x: new Float32Array(N), z: new Float32Array(N), kx: new Float32Array(N), kz: new Float32Array(N), hp: new Int8Array(N),
+  st: new Uint8Array(N), t: new Float32Array(N), fl: new Uint8Array(N), ph: new Float32Array(N), sp: new Float32Array(N), yaw: new Float32Array(N), ty: new Uint8Array(N), sm: new Uint8Array(N), sk: new Uint8Array(N) };
+const G = { on: false, frame: 0, hitstop: 0, time: 0, hp: 10, inv: 0, kills: 0, chik: 0, px: 0, pz: 0, yaw: 0, cd: 0, swing: -1, swingA: 0, dawn: 0, over: false, gauge: 0, zone: null, combo: { ty: -1, n: 0, t: 0 }, w: { vac: 1 }, wcd: {}, lv: 1, xp: 0, next: 15, truck: null, choosing: false, swingR: 3.2 };
+// 画面の縁のすぐ外の地面の点(湧き場所)。カメラの見える範囲から逆算する
+const ev = new THREE.Vector3();
+function edgePoint() {
+  const side = Math.random() * 4 | 0, t = rng(-1, 1), m = 1.1;
+  ev.set(side < 2 ? t : side === 2 ? m : -m, side < 2 ? (side ? -m : m) : t, 0);
+  camera.updateMatrixWorld(); ev.unproject(camera); ev.addScaledVector(camF, -ev.y / camF.y);
+  return { x: ev.x, z: ev.z };
+}
+function spawn(i, near, at, ty, small) {
+  const a = Math.random() * Math.PI * 2;
+  if (!at) at = near && Math.random() < 0.5 ? { x: G.px + Math.sin(a) * rng(5, 9), z: G.pz + Math.cos(a) * rng(5, 9) } : edgePoint();
+  E.x[i] = at.x; E.z[i] = at.z;
+  if (ty === undefined) { const k = Math.random(); ty = k < 0.5 ? 0 : k < 0.8 ? 2 : 1; }
+  const T = TYPES[ty]; E.ty[i] = ty; E.sm[i] = small ? 1 : 0; E.kx[i] = E.kz[i] = 0;
+  E.hp[i] = small ? 1 : T.hp; E.st[i] = 1; E.t[i] = 0; E.fl[i] = 0; E.ph[i] = Math.random() * 6.28; E.sp[i] = rng(T.sp[0], T.sp[1]) * (small ? 1.25 : 1) * SPD;
+}
+const freeSlot = () => { for (let i = 0; i < N; i++) if (E.st[i] === 0) return i; return -1; };
+function reset() {
+  Object.assign(G, { on: true, frame: 0, hitstop: 0, time: 0, hp: 10, inv: 0, kills: 0, chik: 0, px: 0, pz: 0, yaw: 0, cd: 0.5, swing: -1, dawn: 0, over: false, gauge: 0, zone: null, w: { vac: 1 }, wcd: {}, lv: 1, xp: 0, next: 15, truck: null, choosing: false });
+  for (const b of bags) b.on = false; for (const f of booms) f.t = 9; for (const f of beams) f.t = 9; $('lvup').hidden = true;
+  G.combo = { ty: -1, n: 0, t: 0 };
+  for (let i = 0; i < N; i++) if (i < ALIVE) spawn(i, true); else { E.st[i] = 0; E.t[i] = 0; }
+  for (const c of ch) c.on = false; for (const p of pt) p.life = 0;
+  Object.assign(B, { on: false, done: false, die: 0, warn: 0, tired: 0, slams: 0 }); tipT = 0; $('tip').hidden = true;
+  G.xp = NT.chik * 5; G.chik = NT.chik;
+}
+function burst(x, z, n, up) {
+  for (let k = 0; k < n; k++) { const p = pt[ptHead = (ptHead + 1) % PT]; p.life = rng(0.4, 0.8); p.x = x; p.y = 0.5; p.z = z;
+    p.vx = rng(-2, 2); p.vy = rng(up, up + 3); p.vz = rng(-2, 2); }
+}
+function kill(i, stop) {
+  E.st[i] = 2; E.t[i] = 0; G.kills++; if (stop) G.hitstop = Math.max(G.hitstop, 2);
+  // 分別コンボ:同じ系統を続けて祓うと伸びる。別の系統か2.5秒空くと切れる
+  const cb = G.combo; if (cb.ty === E.ty[i] && cb.t > 0) cb.n++; else { cb.ty = E.ty[i]; cb.n = 1; } cb.t = 2.5;
+  const bonus = cb.n >= 8 ? 2 : cb.n >= 4 ? 1 : 0;
+  if (!G.zone) G.gauge = Math.min(1, G.gauge + (1 + bonus) / GAUGE_KILLS);
+  if (TYPES[E.ty[i]].split && !E.sm[i]) for (let k = 0; k < 2; k++) { const j = freeSlot(); if (j < 0) break; spawn(j, false, { x: E.x[i] + (k ? 0.4 : -0.4), z: E.z[i] }, 2, true); E.kx[j] = k ? 5 : -5; }
+  for (let k = (inZone(i) ? 2 : 1) + bonus; k > 0; k--) { const c = ch[chHead = (chHead + 1) % CH]; c.on = true; c.x = E.x[i] + rng(-0.3, 0.3); c.z = E.z[i] + rng(-0.3, 0.3); c.t = 0; }
+  burst(E.x[i], E.z[i], 6, 2);
+}
+// ---- 清域展開:止める→押し戻す→結界が広がって縁で祓う→中の邪霊は弱る→解ける
+let ALIVE = 100, SPD = 1, STORYMODE = false, NT = { left: 0, chik: 0 };
+const BOSS_T = 40, BOSS_HP = 60;
+const GAUGE_KILLS = 40, Z_FREEZE = 0.7, Z_GROW = 0.5, Z_HOLD = 5, Z_FADE = 0.5, Z_R = 6.5;
+const inZone = (i) => { const z = G.zone; if (!z || z.t < Z_FREEZE) return false; return Math.hypot(E.x[i] - z.x, E.z[i] - z.z) < z.r; };
+// 画面下寄りに出す短い指示
+let tipT = 0;
+function tip(text, sec) { const e = $('tip'); e.textContent = text; e.hidden = false; tipT = sec; }
+const B = { on: false, tired: 0, slams: 0, done: false, x: 0, z: 0, hp: 0, r: 1.7, fl: 0, slam: 4, warn: 0, sum: 6, yaw: 0, die: 0 };
+function showCut(text) { const c = $('cutin'); c.textContent = text; c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); }
+function bossSpawn() {
+  const q = edgePoint(); Object.assign(B, { on: true, done: false, x: q.x, z: q.z, hp: BOSS_HP, fl: 0, slam: 3, warn: 0, sum: 5, die: 0, tired: 0, slams: 0 });
+  showCut('不法投棄の主'); G.hitstop = 20;
+  tip('主が出た！ 矢印の先におる。赤い輪が出たら外へ逃げて、叩きつけた後の息切れを吸い込め', 5);
+}
+const bossIn = () => G.zone && G.zone.t >= Z_FREEZE && Math.hypot(B.x - G.zone.x, B.z - G.zone.z) < G.zone.r + B.r;
+function bossHit(dmg) {
+  if (!B.on) return; if (bossIn()) dmg *= 1.5; if (B.tired > 0) dmg *= 2;
+  B.hp -= dmg; B.fl = 6; burst(B.x + rng(-1, 1), B.z + rng(-1, 1), 2, 2);
+  if (B.hp <= 0) {
+    B.on = false; B.done = true; B.die = 0.001; G.kills++; G.hitstop = 14; showCut('主を祓った'); dawnNow();
+    for (let k = 0; k < 24; k++) { const c = ch[chHead = (chHead + 1) % CH]; c.on = true; c.x = B.x + rng(-2.5, 2.5); c.z = B.z + rng(-2.5, 2.5); c.t = 0; }
+    burst(B.x, B.z, 40, 4);
+  }
+}
+function stepBoss() {
+  if (B.die) B.die += DT;
+  if (!B.on) return;
+  if (B.fl) B.fl--;
+  const frozen = G.zone && G.zone.t < Z_FREEZE; if (frozen) return;
+  let dx = G.px - B.x, dz = G.pz - B.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; B.yaw = Math.atan2(dx, dz);
+  // 息切れ:叩きつけの後2.5秒は動かず、ぶつかっても痛くない。受けるダメージ2倍
+  if (B.tired > 0) { B.tired -= DT; if ((G.frame & 7) === 0) burst(B.x + rng(-1, 1), B.z + rng(-1, 1), 1, 3); return; }
+  const sp = (B.warn > 0 ? 0 : 1.1) * (bossIn() ? 0.4 : 1); B.x += dx * sp * DT; B.z += dz * sp * DT;
+  if (d < B.r + 0.35 && G.inv <= 0 && !G.over) damage(2);
+  // 叩きつけ:足元に赤い輪が出て1.1秒後、輪の中にいると痛い
+  B.slam -= DT;
+  if (B.slam <= 0 && B.warn <= 0 && d < 8) { B.warn = 1.1; if (B.slams < 2) tip('赤い輪から出ろ！', 1.1); }
+  if (B.warn > 0) { B.warn -= DT; if (B.warn <= 0) { B.slam = 4.5; B.slams++; B.tired = 2.5; burst(B.x, B.z, 24, 3);
+    const hitMe = Math.hypot(G.px - B.x, G.pz - B.z) < 3.6 && G.inv <= 0 && !G.over; if (hitMe) damage(2);
+    tip(hitMe ? '食ろうた…でも今が息切れ！ 吸い込め' : '今や！ 息切れしてる間はダメージ2倍', 2.5); } }
+  // 手下を呼ぶ:燃えるゴミ袋を4体
+  B.sum -= DT;
+  if (B.sum <= 0) { B.sum = 7; for (let k = 0; k < 4; k++) { const j = freeSlot(); if (j < 0) break; const a = k * 1.57; spawn(j, false, { x: B.x + Math.sin(a) * 2.2, z: B.z + Math.cos(a) * 2.2 }, 0); } }
+}
+// 夜明け:残りの邪霊を全部祓って勝ち。ここから先は痛くない
+function dawnNow() {
+  if (G.dawn || G.over) return; G.dawn = 1; G.time = Math.max(G.time, DAWN);
+  for (let i = 0; i < N; i++) if (E.st[i] === 1) { E.st[i] = 2; E.t[i] = -Math.random() * 0.8; burst(E.x[i], E.z[i], 2, 3); }
+  setTimeout(() => finish(true), 1600);
+}
+function damage(n) { if (G.dawn) return; G.hp -= n; G.inv = 1; G.hitstop = 5; hurt(); if (G.hp <= 0) { G.over = true; setTimeout(() => finish(false), 700); } }
+function cast() {
+  if (G.gauge < 1 || G.zone || !G.on || G.over || G.dawn) return;
+  G.gauge = 0; G.zone = { t: 0, x: G.px, z: G.pz, r: 0 };
+  for (let i = 0; i < N; i++) if (E.st[i] === 1) { const dx = E.x[i] - G.px, dz = E.z[i] - G.pz, d = Math.hypot(dx, dz) || 1; if (d < 3) { E.kx[i] = dx / d * 14; E.kz[i] = dz / d * 14; } }
+  showCut('清域展開');
+  melody();
+}
+function stepZone() {
+  const z = G.zone; z.t += DT;
+  if (z.t >= Z_FREEZE && z.t < Z_FREEZE + Z_GROW) {
+    const prev = z.r; z.r = Z_R * Math.sin((z.t - Z_FREEZE) / Z_GROW * Math.PI / 2);
+    for (let i = 0; i < N; i++) { if (E.st[i] !== 1) continue; const dx = E.x[i] - z.x, dz = E.z[i] - z.z, d = Math.hypot(dx, dz) || 1;
+      if (d > prev && d <= z.r + 0.4) { E.hp[i]--; E.fl[i] = 8; E.kx[i] = dx / d * 9; E.kz[i] = dz / d * 9; burst(E.x[i], E.z[i], 2, 2); if (E.hp[i] <= 0) kill(i, true); } }
+    if (B.on) { const d = Math.hypot(B.x - z.x, B.z - z.z) - B.r; if (d > prev && d <= z.r + 0.4) bossHit(4); }
+  } else if (z.t >= Z_FREEZE + Z_GROW) z.r = Z_R;
+  if (z.t > Z_FREEZE + Z_GROW + Z_HOLD + Z_FADE) G.zone = null;
+}
+// 札が満タンになった合図:短い2音と振動(使えない端末では鳴らないだけ)
+let wasFull = false;
+function ready() {
+  try { navigator.vibrate?.(80); } catch (e) {}
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t0 = actx.currentTime;
+    [88, 93].forEach((n, k) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((n - 69) / 12);
+      const t = t0 + k * 0.09; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3); }); } catch (e) {}
+}
+// 収集車っぽいオリジナルの短いメロディ(WebAudio、矩形波)
+let actx = null;
+function melody() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume();
+    const notes = [72, 76, 79, 84, 81, 79, 76, 79, 84], t0 = actx.currentTime;
+    notes.forEach((n, k) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = 440 * 2 ** ((n - 69) / 12);
+      const t = t0 + k * 0.11; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + (k === notes.length - 1 ? 0.5 : 0.1));
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.6); });
+  } catch (e) {}
+}
+
+// ---- 道具。aff はその系統に特効(ダメージ2倍)
+const W = {
+  vac: { name: '掃除機', desc: '近くの邪霊を扇状に吸い込んで祓う', aff: -1 },
+  fuda: { name: '分別ゴミシール', desc: '離れた邪霊に呪符のシールを飛ばして貼り、封じて爆ぜる', aff: 0 },
+  hose: { name: '聖水ホース', desc: '並んだ邪霊をまとめて貫く放水', aff: 2 },
+  salt: { name: '清め塩ブロワー', desc: '周りに塩を吹き散らして押し返す', aff: 1 },
+  truck: { name: '式神パッカー車', desc: 'ときどき呼ばれて一直線に轢き祓う', aff: -1 },
+};
+const MAXLV = 5;
+// 道具ごとの数値。処理も昇進カードもここを読む(表示と中身がずれないように)
+const ST = {
+  vac: (L) => ({ where: '向いてる前の扇', r: 3.2 + 0.3 * (L - 1), cd: 0.45 * 0.9 ** (L - 1), dmg: L >= 5 ? 2 : 1 }),
+  fuda: (L) => ({ where: '離れた邪霊の足元', n: 1 + ((L - 1) >> 1), r: 1.6 + 0.15 * L, cd: 1.6 * 0.88 ** (L - 1), dmg: 2 }),
+  hose: (L) => ({ where: '一番近い邪霊の方へ一直線', len: 7 + L, w: 0.5 + 0.1 * L, cd: 2.0 * 0.88 ** (L - 1), dmg: 1 + (L >> 1) }),
+  salt: (L) => ({ where: '自分の周り全部', r: 2.2 + 0.3 * L, cd: 1.8 * 0.9 ** (L - 1), dmg: 1 }),
+  truck: (L) => ({ where: '画面を横切る一直線', cd: 7 * 0.85 ** (L - 1), dmg: 2 + L }),
+};
+const LABEL = { n: ['枚数', (v) => v + '枚'], r: ['範囲', (v) => v.toFixed(1) + 'm'], len: ['長さ', (v) => v + 'm'], w: ['太さ', (v) => (v * 2).toFixed(1) + 'm'],
+  cd: ['間隔', (v) => v.toFixed(2) + '秒'], dmg: ['威力', (v) => v] };
+const bags = Array.from({ length: 16 }, () => ({ on: false, sx: 0, sz: 0, tx: 0, tz: 0, t: 0, r: 0 }));
+const booms = Array.from({ length: 12 }, () => ({ x: 0, z: 0, r: 0, t: 9 }));
+const beams = Array.from({ length: 4 }, () => ({ x: 0, z: 0, a: 0, len: 0, w: 0, t: 9 }));
+const truckHit = new Uint8Array(N);
+let boomHead = 0, beamHead = 0;
+function nearest(maxD) {
+  let best = -1, bd = maxD * maxD;
+  for (let i = 0; i < N; i++) if (E.st[i] === 1) { const dx = E.x[i] - G.px, dz = E.z[i] - G.pz, q = dx * dx + dz * dz; if (q < bd) { bd = q; best = i; } }
+  return best;
+}
+// 狙う先:一番近い邪霊か主(主は体の大きさの分だけ近いとみなす)。無ければ null
+function aim(maxD) {
+  const i = nearest(maxD); let best = i >= 0 ? { x: E.x[i], z: E.z[i], d: Math.hypot(E.x[i] - G.px, E.z[i] - G.pz) } : null;
+  if (B.on) { const d = Math.hypot(B.x - G.px, B.z - G.pz) - B.r; if (d < maxD && (!best || d < best.d)) best = { x: B.x, z: B.z, d }; }
+  return best;
+}
+function hit(i, dmg, ux, uz, kb, wk, stop) {
+  if (E.st[i] !== 1) return;
+  if (W[wk].aff === E.ty[i]) { dmg *= 2; burst(E.x[i], E.z[i], 3, 2); }
+  const res = wk === 'salt' ? 1 : TYPES[E.ty[i]].kb;
+  E.hp[i] -= dmg; E.fl[i] = 6; E.sk[i] = wk === 'vac' ? 1 : 0; E.kx[i] = ux * kb * res; E.kz[i] = uz * kb * res; burst(E.x[i], E.z[i], E.ty[i] === 1 ? 3 : 1, 1);
+  if (E.hp[i] <= 0) kill(i, stop);
+}
+function weapons() {
+  for (const k in G.w) G.wcd[k] = (G.wcd[k] ?? 0.4) - DT;
+  let L = G.w.vac || 0;
+  if (L && G.wcd.vac <= 0) {
+    const S = ST.vac(L), R = S.r, b = aim(R + 0.2);
+    if (b) {
+      G.wcd.vac = S.cd; G.swing = 0; G.swingR = R; const a = Math.atan2(b.x - G.px, b.z - G.pz); G.swingA = a; G.yaw = a;
+      if (B.on) { const dx = B.x - G.px, dz = B.z - G.pz, q = Math.hypot(dx, dz) || 1; let da = Math.atan2(dx, dz) - a; da = Math.atan2(Math.sin(da), Math.cos(da)); if (q - B.r < R && Math.abs(da) < 0.75 + Math.atan2(B.r, q)) bossHit(S.dmg); }
+      for (let i = 0; i < N; i++) {
+        if (E.st[i] !== 1) continue; const dx = E.x[i] - G.px, dz = E.z[i] - G.pz, q = Math.hypot(dx, dz) || 1;
+        if (q > R) continue; let da = Math.atan2(dx, dz) - a; da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) > 0.75 && q > 0.9) continue;
+        hit(i, S.dmg, -dx / q, -dz / q, 2, 'vac', true);
+      }
+      // 吸い込みの粒:扇の中から吸い込み口へ流れる
+      for (let k = 0; k < 16; k++) { const p = pt[ptHead = (ptHead + 1) % PT], aa = a + rng(-0.7, 0.7), rr = rng(1, R);
+        p.life = 0.26; p.x = G.px + Math.sin(aa) * rr; p.z = G.pz + Math.cos(aa) * rr; p.y = 0.45; const tx = G.px + Math.sin(a) * 1.1, tz = G.pz + Math.cos(a) * 1.1;
+        p.vx = (tx - p.x) / 0.26 + Math.cos(aa) * 2.5; p.vz = (tz - p.z) / 0.26 - Math.sin(aa) * 2.5; p.vy = 0.5; }
+    }
+  }
+  L = G.w.fuda || 0;
+  if (L && G.wcd.fuda <= 0) {
+    const S = ST.fuda(L); G.wcd.fuda = S.cd;
+    for (let n = S.n; n > 0; n--) {
+      if (B.on && n === S.n && Math.hypot(B.x - G.px, B.z - G.pz) < 10) { const b = bags.find((q) => !q.on); if (b) { Object.assign(b, { on: true, sx: G.px, sz: G.pz, tx: B.x, tz: B.z, t: 0, r: S.r, dmg: S.dmg }); continue; } }
+      let tg = -1; for (let k = 0; k < 12 && tg < 0; k++) { const j = Math.random() * N | 0; if (E.st[j] === 1 && Math.hypot(E.x[j] - G.px, E.z[j] - G.pz) < 9) tg = j; }
+      if (tg < 0) tg = nearest(9); if (tg < 0) break;
+      const b = bags.find((q) => !q.on); if (!b) break;
+      Object.assign(b, { on: true, sx: G.px, sz: G.pz, tx: E.x[tg], tz: E.z[tg], t: 0, r: S.r, dmg: S.dmg });
+    }
+  }
+  for (const b of bags) {
+    if (!b.on) continue; b.t += DT; if (b.t < 0.45) continue; b.on = false;
+    for (let i = 0; i < N; i++) { if (E.st[i] !== 1) continue; const dx = E.x[i] - b.tx, dz = E.z[i] - b.tz, d = Math.hypot(dx, dz) || 1; if (d < b.r) hit(i, b.dmg, dx / d, dz / d, 6, 'fuda'); }
+    if (B.on && Math.hypot(B.x - b.tx, B.z - b.tz) < b.r + B.r) bossHit(b.dmg);
+    const f = booms[boomHead = (boomHead + 1) % booms.length]; Object.assign(f, { x: b.tx, z: b.tz, r: b.r, t: 0 }); burst(b.tx, b.tz, 5, 2);
+  }
+  L = G.w.hose || 0;
+  if (L && G.wcd.hose <= 0) {
+    const b = aim(9);
+    if (b) {
+      const S = ST.hose(L); G.wcd.hose = S.cd; const a = Math.atan2(b.x - G.px, b.z - G.pz), sa = Math.sin(a), ca = Math.cos(a), len = S.len, w = S.w;
+      for (let i = 0; i < N; i++) { if (E.st[i] !== 1) continue; const dx = E.x[i] - G.px, dz = E.z[i] - G.pz, al = dx * sa + dz * ca, lat = Math.abs(dx * ca - dz * sa);
+        if (al > 0 && al < len && lat < w) hit(i, S.dmg, sa, ca, 5, 'hose'); }
+      if (B.on) { const dx = B.x - G.px, dz = B.z - G.pz, al = dx * sa + dz * ca, lat = Math.abs(dx * ca - dz * sa); if (al > -B.r && al < len + B.r && lat < w + B.r) bossHit(S.dmg); }
+      const f = beams[beamHead = (beamHead + 1) % beams.length]; Object.assign(f, { x: G.px, z: G.pz, a, len, w, t: 0 });
+    }
+  }
+  L = G.w.salt || 0;
+  if (L && G.wcd.salt <= 0) {
+    const S = ST.salt(L); G.wcd.salt = S.cd; const R = S.r;
+    for (let i = 0; i < N; i++) { if (E.st[i] !== 1) continue; const dx = E.x[i] - G.px, dz = E.z[i] - G.pz, d = Math.hypot(dx, dz) || 1; if (d < R) hit(i, S.dmg, dx / d, dz / d, 14, 'salt'); }
+    if (B.on && Math.hypot(B.x - G.px, B.z - G.pz) < R + B.r) bossHit(S.dmg);
+    for (let k = 0; k < 18; k++) { const p = pt[ptHead = (ptHead + 1) % PT], a = k / 18 * 6.28; p.life = 0.35; p.x = G.px; p.y = 0.6; p.z = G.pz; p.vx = Math.sin(a) * R * 2.6; p.vz = Math.cos(a) * R * 2.6; p.vy = 1; }
+  }
+  L = G.w.truck || 0;
+  if (L && !G.truck && G.wcd.truck <= 0) {
+    const S = ST.truck(L); G.wcd.truck = S.cd; const a = Math.random() * 6.28, dx = Math.sin(a), dz = Math.cos(a), off = rng(-1.5, 1.5);
+    G.truck = { x: G.px - dx * 16 + dz * off, z: G.pz - dz * 16 - dx * off, dx, dz, a, t: 0, dmg: S.dmg, bh: false }; truckHit.fill(0);
+  }
+  const T = G.truck;
+  if (T) {
+    T.t += DT; T.x += T.dx * 20 * DT; T.z += T.dz * 20 * DT;
+    for (let i = 0; i < N; i++) { if (E.st[i] !== 1 || truckHit[i]) continue; const ox = E.x[i] - T.x, oz = E.z[i] - T.z, al = ox * T.dx + oz * T.dz, lat = ox * T.dz - oz * T.dx;
+      if (Math.abs(al) < 1.5 && Math.abs(lat) < 1.1) { truckHit[i] = 1; hit(i, T.dmg, T.dz * Math.sign(lat || 1), -T.dx * Math.sign(lat || 1), 10, 'truck'); } }
+    if (B.on && !T.bh) { const ox = B.x - T.x, oz = B.z - T.z; if (Math.abs(ox * T.dx + oz * T.dz) < 1.5 + B.r && Math.abs(ox * T.dz - oz * T.dx) < 1.1 + B.r) { T.bh = true; bossHit(T.dmg); } }
+    if (T.t > 1.7) G.truck = null;
+  }
+}
+// ---- 昇進:3択から道具を取るか鍛える
+// 昇進カードの絵:自分(紺)と邪霊(紫)と、どこに当たるか
+const ICON = {
+  vac: '<path d="M48 46 L22 12 Q48 0 74 12 Z" fill="#bfe9ff" opacity=".55"/><path d="M36 18 L44 34 M60 16 L52 32" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 3"/><rect x="32" y="12" width="9" height="8" fill="#7d6fa6"/><rect x="58" y="10" width="9" height="8" fill="#7d6fa6"/>',
+  fuda: '<path d="M48 44 Q66 -2 80 18" fill="none" stroke="#f6e27a" stroke-width="2.5" stroke-dasharray="4 3"/><circle cx="80" cy="20" r="13" fill="#ffe9a8" opacity=".35" stroke="#ffe9a8" stroke-width="2"/><rect x="75" y="15" width="9" height="8" fill="#7d6fa6"/><rect x="64" y="6" width="10" height="13" fill="#f6e27a" stroke="#e5432a" stroke-width="2" transform="rotate(-20 69 12)"/>',
+  hose: '<path d="M48 44 L94 6" stroke="#8fe3ff" stroke-width="9" opacity=".75"/><rect x="58" y="30" width="9" height="8" fill="#7d6fa6"/><rect x="70" y="20" width="9" height="8" fill="#7d6fa6"/><rect x="82" y="10" width="9" height="8" fill="#7d6fa6"/>',
+  salt: '<circle cx="48" cy="44" r="24" fill="#fff" opacity=".15" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/><g fill="#7d6fa6"><rect x="16" y="38" width="9" height="8"/><rect x="72" y="38" width="9" height="8"/><rect x="44" y="8" width="9" height="8"/></g><path d="M30 42 L20 42 M66 42 L76 42 M48 26 L48 18" stroke="#fff" stroke-width="2.5"/>',
+  truck: '<path d="M0 58 L96 18" stroke="#3a4060" stroke-width="16"/><rect x="58" y="22" width="22" height="12" fill="#eef2f0" transform="rotate(-23 69 28)"/><rect x="76" y="16" width="8" height="12" fill="#2e9e5b" transform="rotate(-23 80 22)"/><path d="M20 52 L44 42" stroke="#fff" stroke-width="2.5" stroke-dasharray="4 3"/><rect x="34" y="40" width="9" height="8" fill="#7d6fa6"/>',
+};
+const iconSvg = (k) => `<svg viewBox="0 0 96 64" aria-hidden="true"><rect width="96" height="64" fill="#1c2440"/>${ICON[k]}<rect x="43" y="40" width="10" height="12" fill="#2a3a78" stroke="#bfe9ff" stroke-width="1.5"/><rect x="42" y="37" width="12" height="4" fill="#2a3a78"/></svg>`;
+function levelUp() {
+  G.lv++; G.xp -= G.next; G.next = Math.round(G.next * 1.6 + 8); G.choosing = true;
+  const pool = Object.keys(W).filter((k) => (G.w[k] || 0) < MAXLV);
+  for (let k = pool.length - 1; k > 0; k--) { const j = Math.random() * (k + 1) | 0; [pool[k], pool[j]] = [pool[j], pool[k]]; }
+  const pick = pool.slice(0, 3);
+  const opts = pick.map((k) => {
+    const lv = G.w[k] || 0, a = W[k].aff, now = lv ? ST[k](lv) : null, nx = ST[k](lv + 1);
+    const rows = Object.keys(LABEL).filter((q) => q in nx).map((q) => { const [lab, f] = LABEL[q];
+      if (!now) return `<span>${lab} ${f(nx[q])}</span>`;
+      return now[q] === nx[q] ? `<span>${lab} ${f(nx[q])}</span>` : `<span class="up">${lab} ${f(now[q])}→${f(nx[q])}</span>`; }).join('');
+    return `<button class="opt" data-k="${k}">${iconSvg(k)}<div><b>${W[k].name} ${lv ? `Lv${lv}→${lv + 1}` : '新しく取る'}</b><small>${lv ? '強くなるところ' : W[k].desc}</small>
+<span class="st">${rows}</span>${a >= 0 ? `<em style="color:${TYPES[a].css}">${TYPES[a].name}には威力2倍</em>` : ''}</div></button>`; });
+  $('owned').textContent = '今の道具：' + Object.keys(G.w).map((k) => `${W[k].name} Lv${G.w[k]}`).join('、');
+  if (!opts.length) opts.push('<button class="opt" data-k="heal"><b>ちくわ休憩</b><small>体力を3回復</small></button>');
+  $('opts').innerHTML = opts.join(''); $('lvup').hidden = false; $('opts').querySelector('button').focus();
+}
+function choose(k) {
+  if (!G.choosing) return;
+  if (k === 'heal') G.hp = Math.min(10, G.hp + 3); else G.w[k] = (G.w[k] || 0) + 1;
+  $('lvup').hidden = true; G.choosing = false;
+  if (G.xp >= G.next && !G.dawn && !G.over) levelUp();
+}
+$('opts').addEventListener('click', (e) => { const b = e.target.closest('.opt'); if (b) choose(b.dataset.k); });
+addEventListener('keydown', (e) => { if (G.choosing && '123'.includes(e.key)) { const b = $('opts').children[+e.key - 1]; if (b) choose(b.dataset.k); } });
+
+// ---- 入力:キーと画面なぞり
+const keys = new Set(); let touch = null;
+addEventListener('keydown', (e) => { keys.add(e.key.toLowerCase()); if (e.key === ' ') { e.preventDefault(); cast(); } }); addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+const joy = $('joy'), knob = joy.firstElementChild;
+canvas.addEventListener('pointerdown', (e) => { touch = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 }; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.style.display = 'block'; knob.style.transform = ''; });
+addEventListener('pointermove', (e) => { if (!touch || e.pointerId !== touch.id) return; let dx = e.clientX - touch.ox, dy = e.clientY - touch.oy; const l = Math.hypot(dx, dy), m = 45; if (l > m) { dx *= m / l; dy *= m / l; } touch.dx = dx / m; touch.dy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; });
+const up = (e) => { if (touch && e.pointerId === touch.id) { touch = null; joy.style.display = 'none'; } };
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+function moveInput() {
+  let sx = 0, sy = 0;
+  if (keys.has('a') || keys.has('arrowleft')) sx--; if (keys.has('d') || keys.has('arrowright')) sx++;
+  if (keys.has('w') || keys.has('arrowup')) sy--; if (keys.has('s') || keys.has('arrowdown')) sy++;
+  if (touch) { sx = touch.dx; sy = touch.dy; }
+  const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }
+  // 画面の右・下を地面の向きに直す(カメラは斜め上から見下ろす)
+  return { x: (sx + sy) * Math.SQRT1_2, z: (sy - sx) * Math.SQRT1_2 };
+}
+
+// ---- 1コマの処理(60Hz固定)
+function step() {
+  G.frame++; G.time += DT;
+  if (G.time >= BOSS_T && !B.on && !B.done) bossSpawn();
+  stepBoss();
+  if (G.time >= DAWN && !G.dawn && !B.on) dawnNow();
+  if (G.zone) stepZone();
+  const frozen = G.zone && G.zone.t < Z_FREEZE;
+  const mv = frozen ? { x: 0, z: 0 } : moveInput();
+  G.px = THREE.MathUtils.clamp(G.px + mv.x * 5 * DT, -60, 60); G.pz = THREE.MathUtils.clamp(G.pz + mv.z * 5 * DT, -60, 60);
+  if (Math.hypot(mv.x, mv.z) > 0.1 && G.swing < 0) G.yaw = Math.atan2(mv.x, mv.z);
+  if (G.inv > 0) G.inv -= DT;
+  if (G.combo.t > 0) G.combo.t -= DT;
+  let alive = 0; for (let i = 0; i < N; i++) if (E.st[i] === 1) alive++;
+  // 敵:寄ってくる、押し合う、ぶつかると痛い
+  for (let i = 0; i < N; i++) {
+    if (E.st[i] === 2) { E.t[i] += DT; if (E.t[i] > 0.35) { E.st[i] = 0; E.t[i] = 0; } continue; }
+    if (E.st[i] === 0) { E.t[i] += DT; if (E.t[i] > 1.2 && !G.dawn && alive < ALIVE) { spawn(i, false); alive++; } continue; }
+    if (frozen) { E.x[i] += E.kx[i] * DT; E.z[i] += E.kz[i] * DT; E.kx[i] *= 0.88; E.kz[i] *= 0.88; continue; }
+    const slow = inZone(i) ? 0.35 : 1; if (slow < 1) E.hp[i] = Math.min(E.hp[i], 1);
+    let dx = G.px - E.x[i], dz = G.pz - E.z[i]; let d = Math.hypot(dx, dz) || 1;
+    if ((G.frame + i) % 30 === 0 && (ev.set(E.x[i], 0, E.z[i]).project(camera), Math.abs(ev.x) > 1.6 || Math.abs(ev.y) > 1.6)) { const q = edgePoint(); E.x[i] = q.x; E.z[i] = q.z; dx = G.px - q.x; dz = G.pz - q.z; d = Math.hypot(dx, dz) || 1; }
+    dx /= d; dz /= d;
+    let sx = 0, sz = 0;
+    for (let j = 0; j < N; j++) { if (j === i || E.st[j] !== 1) continue; const ox = E.x[i] - E.x[j], oz = E.z[i] - E.z[j], o = ox * ox + oz * oz; if (o < 0.81 && o > 1e-4) { const q = Math.sqrt(o); sx += ox / q * (0.9 - q); sz += oz / q * (0.9 - q); } }
+    E.x[i] += (dx * E.sp[i] * slow + E.kx[i]) * DT + sx * 0.25; E.z[i] += (dz * E.sp[i] * slow + E.kz[i]) * DT + sz * 0.25;
+    E.kx[i] *= 0.88; E.kz[i] *= 0.88; E.yaw[i] = Math.atan2(dx, dz); if (E.fl[i]) E.fl[i]--;
+    if (d < TYPES[E.ty[i]].r * (E.sm[i] ? 0.8 : 1) && G.inv <= 0 && !G.over) { E.kx[i] = -dx * 8; E.kz[i] = -dz * 8; damage(1); }
+  }
+  if (!frozen && !G.over) weapons();
+  if (G.swing >= 0) { G.swing += DT; if (G.swing > 0.32) G.swing = -1; }
+  // ちくわ:近いと吸い寄せる
+  for (const c of ch) {
+    if (!c.on) continue; c.t += DT; const dx = G.px - c.x, dz = G.pz - c.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) { c.on = false; G.chik++; G.xp++; if (G.xp >= G.next && !G.choosing && !G.dawn && !G.over) levelUp(); continue; }
+    if (d < 2.8 || G.dawn) { const s = Math.min(d, (G.dawn ? 16 : 10) * DT); c.x += dx / d * s; c.z += dz / d * s; }
+  }
+  for (const p of pt) { if (p.life <= 0) continue; p.life -= DT; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.vy -= 4 * DT; }
+}
+function hurt() { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.45; requestAnimationFrame(() => { f.style.transition = ''; f.style.opacity = 0; }); }
+function finish(win) {
+  if (!G.on) return; G.on = false; G.choosing = false; $('lvup').hidden = true;
+  $('endT').textContent = win ? '夜明けや' : '祓われてもうた…';
+  $('endP').textContent = win ? `街に色が戻った。祓った邪霊 ${G.kills}体、ちくわ ${G.chik}本。` : `${Math.floor(G.time)}秒で力尽きた。祓った邪霊 ${G.kills}体、ちくわ ${G.chik}本。`;
+  $('again').textContent = STORYMODE ? '次の日へ(昼から)' : 'もう一回';
+  $('end').hidden = false; $('again').focus();
+}
+
+// ---- 描画(処理の状態を読むだけ)
+const dm = new THREE.Object3D(), tgt = new THREE.Vector3(), snap = new THREE.Vector3();
+function render(t) {
+  player.position.set(G.px, 0, G.pz); player.rotation.y = G.yaw;
+  player.visible = !(G.inv > 0 && (G.frame >> 2) % 2) || G.over;
+  lamp.position.set(G.px, 2.2, G.pz);
+  // 掃除機:吸う間は吸い込み口を前へ突き出して震わせる。扇は吸引範囲
+  const s = G.swing, on = s >= 0, sk = on ? Math.min(1, s / 0.05) * (1 - Math.max(0, (s - 0.22) / 0.1)) : 0;
+  vac.rotation.x = on ? 1.05 + Math.sin(s * 140) * 0.04 : 1.3; vac.rotation.y = on ? -0.3 : 0; vac.position.z = on ? 0.12 : 0.05;
+  vacMouth.visible = on; vacMouth.scale.x = 0.8 + Math.sin(s * 90) * 0.2;
+  arc.material.uniforms.uT.value = t / 1000; arc.material.uniforms.uA.value = sk;
+  arc.position.set(G.px, 0.35, G.pz); arc.rotation.z = G.swingA - Math.PI / 2; arc.scale.set(G.swingR, G.swingR, 1);
+  for (let i = 0; i < N; i++) {
+    let sc = 1, y = 0;
+    if (E.st[i] === 0) sc = 0;
+    let ex = E.x[i], ez = E.z[i];
+    if (E.st[i] === 2) { const k = Math.max(0, E.t[i]) / 0.35; sc = Math.max(0, 1 - k);
+      if (E.sk[i]) { ex += (G.px + Math.sin(G.swingA) * 0.9 - ex) * k; ez += (G.pz + Math.cos(G.swingA) * 0.9 - ez) * k; y = k * 0.5; } else y = k * 1.2; }
+    const b = Math.abs(Math.sin(t * 0.008 + E.ph[i]));
+    dm.position.set(ex, y + b * 0.12, ez); dm.rotation.set(0, E.yaw[i], Math.sin(t * 0.006 + E.ph[i]) * 0.12);
+    if (E.sm[i]) sc *= 0.6;
+    dm.scale.set(sc * (1 + (1 - b) * 0.08), sc * (0.92 + b * 0.12), sc); dm.updateMatrix();
+    for (let k = 0; k < 3; k++) { const T = TYPES[k], on = E.ty[i] === k && E.st[i] !== 0; T.bm.setMatrixAt(i, on ? dm.matrix : ZERO); T.em.setMatrixAt(i, on ? dm.matrix : ZERO); }
+    TYPES[E.ty[i]].bm.setColorAt(i, E.fl[i] || E.st[i] === 2 ? HOT : inZone(i) ? PALE : WHITE);
+  }
+  for (const T of TYPES) T.bm.instanceMatrix.needsUpdate = T.em.instanceMatrix.needsUpdate = T.bm.instanceColor.needsUpdate = true;
+  for (let i = 0; i < CH; i++) { const c = ch[i]; dm.position.set(c.x, c.on ? 0.1 + Math.abs(Math.sin(c.t * 6)) * 0.2 : -9, c.z); dm.rotation.set(0, c.t * 3, 0); dm.scale.setScalar(c.on ? 1 : 0); dm.updateMatrix(); chikM.setMatrixAt(i, dm.matrix); }
+  for (let i = 0; i < PT; i++) { const p = pt[i]; dm.position.set(p.x, p.y, p.z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(p.life > 0 ? p.life * 1.4 : 0); dm.updateMatrix(); partM.setMatrixAt(i, dm.matrix); }
+  chikM.instanceMatrix.needsUpdate = partM.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < bags.length; i++) { const b = bags[i]; if (!b.on) { bagM.setMatrixAt(i, ZERO); continue; } const k = b.t / 0.45;
+    dm.position.set(b.sx + (b.tx - b.sx) * k, 0.5 + Math.sin(k * Math.PI) * 1.2, b.sz + (b.tz - b.sz) * k); dm.rotation.set(0.3, k * 14, 0); dm.scale.setScalar(1.4); dm.updateMatrix(); bagM.setMatrixAt(i, dm.matrix); }
+  bagM.instanceMatrix.needsUpdate = true;
+  if (G.on && !G.choosing) { for (const f of booms) f.t += 1 / 60; for (const f of beams) f.t += 1 / 60; }
+  booms.forEach((f, i) => { const m = boomMs[i], k = f.t / 0.3; m.material.opacity = k < 1 ? 0.9 * (1 - k) : 0; m.position.x = f.x; m.position.z = f.z; m.scale.setScalar(Math.max(0.01, f.r * Math.min(1, 0.4 + k))); });
+  beams.forEach((f, i) => { const m = beamMs[i], k = f.t / 0.25; m.material.opacity = k < 1 ? 0.75 * (1 - k) : 0; m.position.x = f.x; m.position.z = f.z; m.rotation.z = f.a + Math.PI; m.scale.set(f.w * 2 * (1 - k * 0.5), Math.max(0.01, f.len), 1); });
+  if (G.truck) { truckM.visible = true; truckM.position.set(G.truck.x, Math.abs(Math.sin(G.truck.t * 30)) * 0.05, G.truck.z); truckM.rotation.y = G.truck.a; } else truckM.visible = false;
+  // 主
+  bossG.visible = B.on || (B.die > 0 && B.die < 0.6);
+  if (bossG.visible) { const dk = B.die ? Math.min(1, B.die / 0.6) : 0; bossG.position.set(B.x, B.die ? dk * 2 : Math.abs(Math.sin(t * 0.004)) * 0.15, B.z); bossG.rotation.y = B.yaw;
+    const sq = B.warn > 0 ? 1 - B.warn * 0.25 : 1; bossG.scale.set((1 - dk) * (2 - sq), (1 - dk) * sq, (1 - dk) * (2 - sq)); bossMat.emissiveIntensity = B.fl > 3 ? 0.3 : B.die ? 1 : B.tired > 0 ? 0.15 + 0.15 * Math.sin(t * 0.02) : 0; bossMat.emissive.set(B.tired > 0 && !(B.fl > 3) ? '#ffd84a' : '#ffffff'); }
+  const wk = B.on && B.warn > 0 ? 1 - B.warn : 0;
+  warnM.material.opacity = wk ? 0.9 : 0; warnFill.material.opacity = wk ? 0.15 + 0.25 * wk : 0;
+  warnM.position.x = warnFill.position.x = B.x; warnM.position.z = warnFill.position.z = B.z; warnM.scale.setScalar(3.6); warnFill.scale.setScalar(Math.max(0.01, 3.6 * wk));
+  // 主の居場所:画面内なら頭の上に札、画面外なら縁に矢印
+  const bt = $('btag'), ba = $('barrow');
+  if (B.on) {
+    ev.set(B.x, 3.4, B.z).project(camera); const W2 = innerWidth / 2, H2 = innerHeight / 2;
+    if (Math.abs(ev.x) < 0.95 && Math.abs(ev.y) < 0.9) { bt.hidden = false; ba.hidden = true; bt.style.left = (ev.x + 1) * W2 + 'px'; bt.style.top = (1 - ev.y) * H2 + 'px'; bt.textContent = B.tired > 0 ? '今や！' : '主'; bt.classList.toggle('tired', B.tired > 0); }
+    else { bt.hidden = true; ba.hidden = false; const ang = Math.atan2(-ev.y * H2, ev.x * W2), m = 40, k = Math.min((W2 - m) / Math.abs(Math.cos(ang) || 1e-6), (H2 - m - 30) / Math.abs(Math.sin(ang) || 1e-6));
+      ba.style.left = W2 + Math.cos(ang) * k + 'px'; ba.style.top = H2 + Math.sin(ang) * k + 'px'; ba.firstElementChild.style.transform = `rotate(${ang}rad)`; }
+  } else { bt.hidden = ba.hidden = true; }
+  if (tipT > 0) { tipT -= 1 / 60; if (tipT <= 0) $('tip').hidden = true; }
+  $('boss').hidden = !B.on; if (B.on) $('bbar').style.width = Math.max(0, B.hp / BOSS_HP * 100) + '%';
+  // 清域:止まっている間は暗転、広がったら朝の色の円
+  const z = G.zone, zt = z ? z.t : 0, zEnd = Z_FREEZE + Z_GROW + Z_HOLD;
+  const zA = !z ? 0 : zt < Z_FREEZE ? 0 : zt > zEnd ? Math.max(0, 1 - (zt - zEnd) / Z_FADE) : 1;
+  if (z) { zoneDisc.position.x = zoneEdge.position.x = z.x; zoneDisc.position.z = zoneEdge.position.z = z.z; zoneDisc.scale.setScalar(Math.max(0.01, z.r)); zoneEdge.scale.setScalar(Math.max(0.01, z.r)); zoneLight.position.set(z.x, 3, z.z); }
+  zoneDisc.material.opacity = 0.55 * zA; zoneEdge.material.opacity = zA * (zt < zEnd - 1 || (G.frame >> 3) % 2 ? 1 : 0.3); zoneLight.intensity = 90 * zA;
+  const dim = z && zt < Z_FREEZE ? 0.35 : 1;
+  // 夜明け:灰色の夜から色が戻る
+  const dawnK = THREE.MathUtils.clamp((G.time - DAWN + 1) / 1.5, 0, 1);
+  scene.background.copy(NIGHT).lerp(MORNING, dawnK); hemi.intensity = (2.2 + dawnK * 1.2) * dim; hemi.color.set('#8a9bf0').lerp(new THREE.Color('#fff0d8'), dawnK);
+  // カメラは描画ピクセルの格子に合わせて動かす(ちらつき防止)
+  const upp = VIEW_H / (innerHeight / PIX);
+  tgt.set(G.px, 0, G.pz);
+  const r = Math.round(tgt.dot(camR) / upp) * upp, u = Math.round(tgt.dot(camU) / upp) * upp, f = tgt.dot(camF);
+  snap.copy(camR).multiplyScalar(r).addScaledVector(camU, u).addScaledVector(camF, f);
+  camera.position.copy(snap).add(CAM_OFF);
+  composer.render();
+  $('hpbar').style.width = Math.max(0, G.hp) * 10 + '%'; $('kills').textContent = G.kills; $('chik').textContent = G.chik;
+  const cb = G.combo, cEl = $('combo'), cOn = cb.t > 0 && cb.n >= 2;
+  cEl.classList.toggle('on', cOn); if (cOn) { cEl.style.color = TYPES[cb.ty].css; cEl.textContent = `分別 ${TYPES[cb.ty].name} ×${cb.n}${cb.n >= 8 ? ' 大清掃' : cb.n >= 4 ? ' ちくわ増量' : ''}`; }
+  $('lv').textContent = G.lv; $('xp').style.width = Math.min(100, G.xp / G.next * 100) + '%';
+  $('gbar').style.width = G.gauge * 100 + '%'; const full = G.gauge >= 1 && !G.zone && G.on && !G.over && !G.dawn;
+  $('gauge').classList.toggle('full', full); const cEl2 = $('cast'); cEl2.classList.toggle('on', full);
+  cEl2.classList.toggle('show', G.on && !G.over && !G.dawn); cEl2.style.setProperty('--g', G.gauge * 100 + '%');
+  if (full && !wasFull) ready(); wasFull = full;
+  $('time').textContent = G.dawn ? '夜明け' : G.time >= DAWN && B.on ? '主を祓え' : `夜明けまで ${Math.max(0, Math.ceil(DAWN - G.time))}`;
+}
+
+let last = performance.now(), acc = 0;
+function loop(now) {
+  acc += Math.min(0.1, (now - last) / 1000); last = now;
+  while (acc >= DT) { acc -= DT; if (!G.on || G.choosing) continue; if (G.hitstop > 0) { G.hitstop--; continue; } step(); }
+  render(now); requestAnimationFrame(loop);
+}
+// インスタンス描画は判定範囲が最初の位置で固まり、離れると丸ごと消えるので画面外判定を切る
+scene.traverse((o) => { if (o.isInstancedMesh) o.frustumCulled = false; });
+reset(); G.on = false; requestAnimationFrame(loop);
+// ---- 1日の流れ:昼の部(爆走パッカーとボーナス、別ファイルを全画面で開く)→夜の部
+function openDay() {
+  STORYMODE = true; $('start').hidden = $('end').hidden = $('night').hidden = true;
+  const old = $('day'), f = document.createElement('iframe'); f.id = 'day'; f.title = old.title; old.replaceWith(f); f.src = 'packer.html#story'; f.hidden = false;
+}
+function setupNight(clean, chik) {
+  const left = Math.max(0, Math.min(100, 100 - clean));
+  NT = { left, chik }; ALIVE = Math.round(60 + left * 0.8); SPD = 1 + left / 300;
+  $('tally').innerHTML = STORYMODE ? `<div>取り残したゴミ<b>${left}%</b></div><div>今夜の邪霊<b>${ALIVE}体・速さ×${SPD.toFixed(2)}</b></div><div>ボーナスのちくわ<b>${chik}本 → 経験値+${chik * 5}</b></div>`
+    : `<div>今夜の邪霊<b>${ALIVE}体</b></div>`;
+}
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (d && d.type === 'gomi-race-exit') { const f = $('day'); f.hidden = true; f.removeAttribute('src'); $('start').hidden = false; return; }
+  if (!d || d.type !== 'gomi-night') return;
+  if (STORYMODE && !d.fromRace) { const old = $('day'), f = document.createElement('iframe'); f.id = 'day'; f.title = '夕方の部 現場へ急げ'; old.replaceWith(f); f.src = 'race.html#story&c=' + (+d.clean || 0) + '&k=' + (+d.chikuwa || 0); f.hidden = false; return; }
+  const f = $('day'); f.hidden = true; f.removeAttribute('src');
+  setupNight(+d.clean || 0, +d.chikuwa || 0); $('night').hidden = false; $('goN').focus();
+});
+function startNight() { $('night').hidden = true; reset(); tip('画面をなぞって移動(PCはWASD)。掃除機は勝手に吸う', 3); if (G.xp >= G.next) levelUp(); }
+$('go').addEventListener('click', openDay);
+$('goRace').addEventListener('click', () => { $('start').hidden = true; const old = $('day'), f = document.createElement('iframe'); f.id = 'day'; f.title = '爆走レース'; old.replaceWith(f); f.src = 'race.html'; f.hidden = false; });
+$('goMogura').addEventListener('click', () => { $('start').hidden = true; const old = $('day'), f = document.createElement('iframe'); f.id = 'day'; f.title = 'ドパガキもぐら叩き'; old.replaceWith(f); f.src = 'mogura.html'; f.hidden = false; });
+$('goNight').addEventListener('click', () => { STORYMODE = false; $('start').hidden = true; setupNight(50, 0); $('night').hidden = false; });
+$('goN').addEventListener('click', startNight);
+$('again').addEventListener('click', () => { $('end').hidden = true; if (STORYMODE) openDay(); else startNight(); });
+$('toTitle').addEventListener('click', () => { $('end').hidden = true; $('start').hidden = false; });
+$('cast').addEventListener('click', cast); $('cast').addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+</script>
+</body>
+</html>
